@@ -89,7 +89,7 @@ jobs:
           docker build --build-arg SONARQUBE_IMAGE=${{ matrix.sonarqube }} --tag sonarqube-custom docker/
 
       - name: Run integration test
-        run: ./docker/integration-test.sh
+        run: bash docker/integration-test.sh
 
   test:
     runs-on: ubuntu-latest
