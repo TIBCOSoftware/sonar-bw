@@ -1,0 +1,21 @@
+# Dependabot version updates: weekly pull requests with newer (and CVE-patched) versions
+# of Maven dependencies/plugins and of the GitHub Actions used in CI.
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch bumps in a single PR to keep the noise low; majors stay separate.
+      maven-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]

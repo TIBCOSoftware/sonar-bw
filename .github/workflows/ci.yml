@@ -6,11 +6,13 @@ on:
       - 'main'
       - 'develop'
       - 'release/**'
+      - '[0-9]+.[0-9]+.[0-9]+'
   pull_request:
     branches:
       - 'main'
       - 'develop'
       - 'release/**'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 jobs:
   build:
@@ -137,8 +139,9 @@ jobs:
   # blocks a release. Only executes on main / release branches.
   vulnerability-check:
     runs-on: ubuntu-latest
+    # Runs on every push and pull request: fails on dependencies with CVSS >= 7 that are not
+    # documented in dependency-check-suppressions.xml (failBuildOnCVSS in pom.xml).
     needs: test
-    if: github.ref_name == 'main' || startsWith(github.ref_name, 'release/')
     timeout-minutes: 30
     env:
       MAVEN_CLI_OPTS: "-s ci_settings.xml"
@@ -168,11 +171,23 @@ jobs:
           distribution: 'adopt'
           java-version: '11'
 
+      # Secrets are not available to pull requests from forks: without an NVD API key the
+      # cached database is used as is (no update) instead of a slow, rate-limited download.
       - name: OWASP dependency-check
         run: |
-          KEY_ARG=""
-          [ -n "$NVD_API_KEY" ] && KEY_ARG="-DnvdApiKey=$NVD_API_KEY"
-          mvn $MAVEN_CLI_OPTS org.owasp:dependency-check-maven:10.0.3:check $KEY_ARG
+          if [ -n "$NVD_API_KEY" ]; then
+            mvn $MAVEN_CLI_OPTS -B dependency-check:check -DnvdApiKey="$NVD_API_KEY"
+          else
+            echo "::warning::NVD_API_KEY not available, using the cached NVD database without updating it"
+            set +e
+            mvn $MAVEN_CLI_OPTS -B dependency-check:check -DautoUpdate=false | tee dc.log
+            rc=${PIPESTATUS[0]}
+            if [ $rc -ne 0 ] && grep -q "NoDataException" dc.log; then
+              echo "::warning::No usable cached NVD database: dependency-check skipped"
+              exit 0
+            fi
+            exit $rc
+          fi
         env:
           MAVEN_OPTS: ${{ secrets.MAVEN_OPTS }}
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
