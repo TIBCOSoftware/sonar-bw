@@ -32,9 +32,11 @@ import java.util.jar.Attributes;
 public class BWVersionCheck extends AbstractProjectCheck {
 
     public static final String RULE_KEY = "BWVersionCheck";
+    /** BW 6.x (6.5 or above) or BWCE/TCI 2.x (2.5 or above); the minor version may have two digits (e.g. 6.12). */
+    public static final String DEFAULT_PATTERN = "^(6|2)\\.([5-9]|[1-9][0-9])(\\..*)?$";
     private static final Logger LOG = LoggerFactory.getLogger(BWVersionCheck.class);
 
-    @RuleProperty(key = "baseline_bwversionpattern", description = "Regular expression for recommended version of BusinessWorks module. BW6 project should be created with version 6.5.x or above. TCI or BWCE project should be created with 2.5.x or above", defaultValue = "^(6.[5-9].*)|(2.[5-9].*)$", type = "TEXT")
+    @RuleProperty(key = "baseline_bwversionpattern", description = "Regular expression for recommended version of BusinessWorks module. BW6 project should be created with version 6.5.x or above. TCI or BWCE project should be created with 2.5.x or above", defaultValue = BWVersionCheck.DEFAULT_PATTERN, type = "TEXT")
     protected String baselineBWversionpattern;
 
 
