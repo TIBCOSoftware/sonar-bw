@@ -6,7 +6,7 @@ build:
 	mvn clean package
 	rm -rf docker/extensions/*
 	cp target/sonar-bw-plugin-*.jar docker/extensions
-	docker build --tag=sonarqube-custom docker/.
+	docker build $(if $(SONARQUBE_IMAGE),--build-arg SONARQUBE_IMAGE=$(SONARQUBE_IMAGE)) --tag=sonarqube-custom docker/.
 
 docker-run:
 	docker run -p 9000:9000 -ti sonarqube-custom:latest

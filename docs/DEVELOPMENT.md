@@ -41,7 +41,7 @@ This is likely to be the most common change the the plugin. Each rule is impleme
 
 Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance. The easiest approach is via Docker Compose:
 
-1. Download and unzip the [sonarqube scanner](https://docs.sonarsource.com/sonarqube/9.9/analyzing-source-code/scanners/sonarscanner)
+1. Download and unzip the [sonarqube scanner](https://docs.sonarsource.com/sonarqube-server/latest/analyzing-source-code/scanners/sonarscanner/)
    </br>
 
 2. Package the plugin code and generate a Docker image to test it locally by running the `make ` command:

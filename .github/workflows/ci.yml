@@ -6,11 +6,13 @@ on:
       - 'main'
       - 'develop'
       - 'release/**'
+      - '[0-9]+.[0-9]+.[0-9]+'
   pull_request:
     branches:
       - 'main'
       - 'develop'
       - 'release/**'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 jobs:
   build:
@@ -56,6 +58,39 @@ jobs:
           path: ./target
 
 
+  # End-to-end test: installs the built plugin in a real SonarQube, scans the BW5 sample project
+  # and checks issues and measures through the Web API (docker/integration-test.sh). Runs on the
+  # oldest supported plugin API (Community Build 25.7 = API 13.0, as Server 2025.4 LTA) and on
+  # the latest Community Build.
+  integration-test:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sonarqube:
+          - 'sonarqube:25.7.0.110598-community'
+          - 'sonarqube:26.12.0.136340-community'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download plugin
+        uses: actions/download-artifact@v4
+        with:
+          name: sonar-bw
+          path: target
+
+      - name: Build SonarQube image with the plugin
+        run: |
+          rm -f docker/extensions/*.jar
+          cp target/sonar-bw-plugin-*.jar docker/extensions/
+          docker build --build-arg SONARQUBE_IMAGE=${{ matrix.sonarqube }} --tag sonarqube-custom docker/
+
+      - name: Run integration test
+        run: ./docker/integration-test.sh
+
   test:
     runs-on: ubuntu-latest
     needs: build
@@ -89,7 +124,7 @@ jobs:
 
   deploy:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, integration-test]
     env:
       MAVEN_CLI_OPTS: "-s ci_settings.xml"
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
