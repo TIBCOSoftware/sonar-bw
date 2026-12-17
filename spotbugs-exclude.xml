@@ -39,4 +39,75 @@
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     </Match>
 
+    <!-- ==================== Find Security Bugs (SECURITY category) ====================
+      Reviewed, non-exploitable findings. Match as narrowly as possible (class + method +
+      pattern) and explain why it is safe and how that is guaranteed.
+    -->
+
+    <!--
+      XXE: these methods parse with factories from com.tibco.utils.common.XmlSecurity (DOCTYPE disallowed,
+      external entities/DTDs/schemas disabled, secure processing). Find Security Bugs only recognises hardening
+      done in the same method as parse(), so it cannot see it. Covered by XmlSecurityTest (XXE/SSRF regression
+      tests) and XmlParserFactoryGuardTest (no factory may be created outside XmlSecurity).
+    -->
+    <Match>
+        <Class name="com.tibco.utils.common.helper.XmlHelper"/>
+        <Or>
+            <Method name="getDocument"/>
+            <Method name="isXML"/>
+        </Or>
+        <Bug pattern="XXE_SAXPARSER,XXE_DOCUMENT"/>
+    </Match>
+    <Match>
+        <Class name="com.tibco.utils.common.SaxParser"/>
+        <Method name="parse"/>
+        <Bug pattern="XXE_SAXPARSER"/>
+    </Match>
+    <Match>
+        <Class name="com.tibco.sonar.plugins.bw6.sensor.ProcessRuleSensor"/>
+        <Method name="loadModuleDescriptor"/>
+        <Bug pattern="XXE_DOCUMENT"/>
+    </Match>
+    <Match>
+        <Class name="com.tibco.sonar.plugins.bw6.check.project.XSDValidationCheck"/>
+        <Method name="loadSchema"/>
+        <Bug pattern="XXE_SCHEMA_FACTORY"/>
+    </Match>
+
+    <!--
+      XPath injection: expressions are either constants in the rule classes or the "expression" parameter of the
+      XPathCheck rule template, which is defined by the SonarQube administrator. Analysed source files never
+      provide XPath expressions.
+    -->
+    <Match>
+        <Or>
+            <And>
+                <Class name="com.tibco.utils.common.helper.XmlHelper"/>
+                <Or>
+                    <Method name="getXPathExpressionForDocument"/>
+                    <Method name="evaluateXpathNode"/>
+                    <Method name="evaluateXPath"/>
+                </Or>
+            </And>
+            <And>
+                <Class name="com.tibco.sonar.plugins.bw5.source.XmlBw5Source"/>
+                <Method name="getViolationsHardCodedXPath"/>
+            </And>
+        </Or>
+        <Bug pattern="XPATH_INJECTION"/>
+    </Match>
+
+    <!--
+      Path traversal: build-time documentation generators (run by exec-maven-plugin in the "site" phase), with
+      hardcoded file names; they are never invoked by the SonarQube scanner.
+    -->
+    <Match>
+        <Or>
+            <Class name="com.tibco.utils.bw5.documentation.DocumentationUtil"/>
+            <Class name="com.tibco.utils.bw6.documentation.DocumentationUtil"/>
+            <Class name="com.tibco.utils.standalone.RulesInfo"/>
+        </Or>
+        <Bug pattern="PATH_TRAVERSAL_IN,PATH_TRAVERSAL_OUT"/>
+    </Match>
+
 </FindBugsFilter>

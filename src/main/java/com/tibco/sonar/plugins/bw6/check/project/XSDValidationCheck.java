@@ -10,7 +10,9 @@ import com.tibco.sonar.plugins.bw6.profile.BWProcessQualityProfile;
 import com.tibco.sonar.plugins.bw6.source.ProjectSource;
 import com.tibco.utils.bw6.model.Project;
 import com.tibco.utils.bw6.model.XsdResource;
-import javax.xml.XMLConstants;
+import com.tibco.utils.common.XmlSecurity;
+import java.io.File;
+import java.io.InputStream;
 import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.SchemaFactory;
 import org.sonar.api.batch.fs.InputFile;
@@ -44,7 +46,7 @@ public class XSDValidationCheck extends AbstractProjectCheck {
             for (XsdResource schema : project.getSchemas()) {
                 InputFile schemaFile = resourceXml.getMap().getFile(schema);
                 if(schemaFile != null){
-                    String errorList = loadSchema(schemaFile);
+                    String errorList = loadSchema(schemaFile, project.getFile());
                     if(errorList != null){
                          reportIssueOnFile("Detected errors on Schema [" + schemaFile.filename() + "] with message: [" + errorList + "]",schemaFile,1);
                     }
@@ -54,12 +56,16 @@ public class XSDValidationCheck extends AbstractProjectCheck {
 
     }
 
-    public static String loadSchema(InputFile file) {
-
-        try {
-            String language = XMLConstants.W3C_XML_SCHEMA_NS_URI;
-            SchemaFactory factory = SchemaFactory.newInstance(language);
-            factory.newSchema(new StreamSource(file.inputStream()));
+    /**
+     * Compiles the schema with a hardened {@link SchemaFactory}: DTDs are never loaded and imported schemas are only
+     * resolved from files inside {@code projectDir}.
+     *
+     * @return the validation error, or {@code null} when the schema is valid.
+     */
+    public static String loadSchema(InputFile file, File projectDir) {
+        try (InputStream in = file.inputStream()) {
+            SchemaFactory factory = XmlSecurity.newSchemaFactory(projectDir);
+            factory.newSchema(new StreamSource(in, file.uri().toString()));
         } catch (Exception e) {
             return e.toString();
         }
