@@ -49,13 +49,12 @@
         <dependency-check.version>13.0.0</dependency-check.version>
         <pmd.version>7.29.0</pmd.version>
         <project.versionSuffix>-SNAPSHOT</project.versionSuffix>
-        <sonar.apiVersion>9.17.0.587</sonar.apiVersion>
+        <!-- Plugin API of the oldest supported SonarQube: Server 2025.4 LTA / Community Build 25.7.
+             The plugin installs on any SonarQube whose plugin API is at least this version. -->
+        <sonar.apiVersion>13.0.0.3026</sonar.apiVersion>
         <jdk.min.version>11</jdk.min.version>
-        <sonar.version>9.0</sonar.version>
         <sonar.sources>src/main/java</sonar.sources>
         <sonar.language>java</sonar.language>
-        <sonar.analyzerCommons.version>2.9.0.2753</sonar.analyzerCommons.version>
-        <sonar.testingHarnessVersion>9.9.5.90363</sonar.testingHarnessVersion>
         <jacoco.version>0.8.12</jacoco.version>
     </properties>
 
