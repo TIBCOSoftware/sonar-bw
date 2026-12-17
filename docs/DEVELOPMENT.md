@@ -37,6 +37,13 @@ This is likely to be the most common change the the plugin. Each rule is impleme
    <br/>
 7. Add a new JUnit test class to "`src/test/java/com/tibco/sonar/plugins/bw6/check/process`". Typically this is called "`<RuleName>CheckTest.java`". Add test conditions to this test class to fully test your new rule.
 
+### Security checks
+
+The plugin parses source code that may come from untrusted contributors (for example pull requests analysed in CI), so it is built with security checks that break the build:
+
+* **Find Security Bugs** (SpotBugs plugin), part of the SpotBugs analysis bound to `mvn verify` (run by the `build` job in CI). It adds the security detectors: XXE, injection (command, SQL, LDAP, XPath), path traversal, SSRF, unsafe deserialization, weak cryptography, etc. Run it alone with `mvn compile spotbugs:check`. Reviewed, non-exploitable findings are accepted in `spotbugs-exclude.xml`, matched as narrowly as possible and with a justification.
+* **XML parsers**: never call `DocumentBuilderFactory`, `SAXParserFactory`, `SchemaFactory`, `TransformerFactory`, `XMLInputFactory` or `XPathFactory` directly. Use the hardened factories in `com.tibco.utils.common.XmlSecurity` (DOCTYPE disallowed, no external entities, DTDs or schemas outside the project). `XmlParserFactoryGuardTest` fails the build otherwise, and `XmlSecurityTest` holds the XXE/SSRF regression tests.
+
 ### Testing
 
 Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance. The easiest approach is via Docker Compose:

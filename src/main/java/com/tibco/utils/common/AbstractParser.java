@@ -49,15 +49,11 @@ public abstract class AbstractParser {
 
   private static void setCommonConf(SAXParserFactory factory) {
     try {
-      factory.setValidating(false);
+      XmlSecurity.harden(factory);
       factory.setFeature("http://xml.org/sax/features/validation", false);
       factory.setFeature("http://apache.org/xml/features/nonvalidating/load-dtd-grammar", false);
-      factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-      factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-      factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-    } catch (SAXException |ParserConfigurationException e) {
+    } catch (SAXException | ParserConfigurationException | IllegalStateException e) {
       throw MessageException.of("Error setting Common Conf to SAX Parser", e);
     }
   }
-
 }

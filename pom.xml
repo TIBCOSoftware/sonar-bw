@@ -56,6 +56,8 @@
         <sonar.sources>src/main/java</sonar.sources>
         <sonar.language>java</sonar.language>
         <jacoco.version>0.8.12</jacoco.version>
+        <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
+        <findsecbugs.version>1.14.0</findsecbugs.version>
     </properties>
 
 
@@ -358,13 +360,22 @@
                     <plugin>
                         <groupId>com.github.spotbugs</groupId>
                         <artifactId>spotbugs-maven-plugin</artifactId>
-                        <version>4.8.6.4</version>
+                        <version>${spotbugs-maven-plugin.version}</version>
                         <configuration>
                             <effort>Max</effort>
                             <threshold>Medium</threshold>
                             <includeTests>false</includeTests>
                             <failOnError>true</failOnError>
                             <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
+                            <!-- Find Security Bugs: security detectors (XXE, injection, path traversal, SSRF,
+                                 unsafe deserialization, weak crypto...). https://find-sec-bugs.github.io/bugs.htm -->
+                            <plugins>
+                                <plugin>
+                                    <groupId>com.h3xstream.findsecbugs</groupId>
+                                    <artifactId>findsecbugs-plugin</artifactId>
+                                    <version>${findsecbugs.version}</version>
+                                </plugin>
+                            </plugins>
                         </configuration>
                         <executions>
                             <execution>

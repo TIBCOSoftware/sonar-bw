@@ -5,15 +5,13 @@
 */
 package com.tibco.sonar.plugins.bw6.sensor;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import org.sonar.api.batch.fs.FileSystem;
@@ -26,6 +24,7 @@ import org.sonar.api.scanner.fs.InputProject;
 import com.tibco.utils.common.logger.Logger;
 import com.tibco.utils.common.logger.LoggerFactory;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 import com.tibco.sonar.plugins.bw.check.AbstractCheck;
@@ -41,6 +40,7 @@ import com.tibco.sonar.plugins.bw6.source.ProcessSource;
 import com.tibco.sonar.plugins.bw6.source.ProjectSource;
 import com.tibco.sonar.plugins.bw6.source.SharedResourceSource;
 import com.tibco.sonar.plugins.bw.source.XmlSource;
+import com.tibco.utils.common.XmlSecurity;
 import com.tibco.utils.common.helper.XmlHelper;
 import com.tibco.utils.bw6.model.GenericResource;
 import com.tibco.utils.bw6.model.JSONResource;
@@ -131,37 +131,61 @@ public class ProcessRuleSensor implements Sensor {
 
     }
 
-    private void checkSubprocess(Process process) {
+    private void checkSubprocess(Process process, Document moduleDescriptor) {
         LOG.debug("checkSubprocess - START");
-        if (process != null) {
+        if (process != null && moduleDescriptor != null) {
             LOG.debug("Checking if process is a subprocess: " + process.getName());
-            File file = new File("META-INF/module.bwm");
-            LOG.debug("File location: " + file.getAbsolutePath());
-            DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newDefaultInstance();       
-            DocumentBuilder dBuilder;
-            NodeList propertyList;
             boolean flag = true;
-            try {
-                dBuilder = dbFactory.newDocumentBuilder();
-                Document doc = dBuilder.parse(file);
-                doc.getDocumentElement().normalize();
-                propertyList = doc.getElementsByTagName("sca:component");
-                if (propertyList != null) {
-                    for (int i = 0; i < propertyList.getLength(); i++) {
-                        if (process.getName() != null && process.getName().equals(propertyList.item(i).getChildNodes().item(1).getAttributes().getNamedItem("processName").getNodeValue())) {
-                            flag = false;
-                            break;
-                        }
-                    }
+            NodeList propertyList = moduleDescriptor.getElementsByTagName("sca:component");
+            for (int i = 0; i < propertyList.getLength(); i++) {
+                Element implementation = firstChildElement(propertyList.item(i));
+                String processName = implementation == null ? null : implementation.getAttribute("processName");
+                if (process.getName() != null && process.getName().equals(processName)) {
+                    flag = false;
+                    break;
                 }
-                LOG.debug("Process detected as subprocess: " + flag);
-                process.setSubProcess(flag);
-            } catch (ParserConfigurationException | SAXException | IOException e) {
-                LOG.error(e.getMessage());
             }
+            LOG.debug("Process detected as subprocess: " + flag);
+            process.setSubProcess(flag);
         }
         LOG.debug("checkSubprocess - END");
 
+    }
+
+    private static Element firstChildElement(Node node) {
+        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                return (Element) child;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Parses the module descriptor (META-INF/module.bwm) of the analysed project with a hardened parser.
+     * The file is looked up through the Sonar FileSystem, so it does not depend on the working directory.
+     */
+    private Document loadModuleDescriptor() {
+        InputFile bwm;
+        try {
+            bwm = fileSystem.inputFile(fileSystem.predicates().hasExtension("bwm"));
+        } catch (IllegalArgumentException e) {
+            LOG.warn("More than one module descriptor (.bwm) found, subprocess detection skipped");
+            return null;
+        }
+        if (bwm == null) {
+            LOG.debug("No module descriptor (.bwm) found, subprocess detection skipped");
+            return null;
+        }
+        LOG.debug("Module descriptor location: " + bwm.uri());
+        try (InputStream in = bwm.inputStream()) {
+            Document doc = XmlSecurity.newDocumentBuilderFactory(false).newDocumentBuilder().parse(in);
+            doc.getDocumentElement().normalize();
+            return doc;
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            LOG.error("Unable to parse module descriptor [" + bwm.filename() + "]: " + e.getMessage());
+            return null;
+        }
     }
 
 
@@ -379,11 +403,12 @@ public class ProcessRuleSensor implements Sensor {
         fileSystem.inputFiles(mainFilesPredicate).forEach(inputFiles::add);
 
         LOG.info("Searching for BW Process files");
+        Document moduleDescriptor = loadModuleDescriptor();
         inputFiles.forEach(inputFile -> {
             ProcessSource sourceCode = new ProcessSource(projectSource, inputFile);
             Process process = sourceCode.getProcessModel();
             if(process != null){
-                checkSubprocess(process);
+                checkSubprocess(process, moduleDescriptor);
                 process.setProject(bwProject);
                 bwProject.addProcess(process);
             }else{

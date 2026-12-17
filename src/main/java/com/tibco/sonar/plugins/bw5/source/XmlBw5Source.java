@@ -6,12 +6,12 @@
 
 package com.tibco.sonar.plugins.bw5.source;
 
+import com.tibco.utils.common.XmlSecurity;
 import com.tibco.utils.common.SaxParser;
 import com.tibco.utils.bw5.helper.GvHelper;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathFactory;
 
 import com.tibco.utils.common.helper.XmlHelper;
 import org.sonar.api.batch.fs.InputFile;
@@ -156,7 +156,7 @@ public class XmlBw5Source extends XmlSource {
 		// Init violation 
 		
 		try{
-			XPath xpath = XPathFactory.newInstance().newXPath();
+			XPath xpath = XmlSecurity.newXPath();
 			NodeList nodesFound = (NodeList) xpath.evaluate(xPathQuery, context, XPathConstants.NODESET);
 			int length = nodesFound.getLength();
 			for (int i = 0; i < length; i++) {
