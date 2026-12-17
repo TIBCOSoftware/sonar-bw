@@ -50,6 +50,7 @@
         <sonar.apiVersion>9.17.0.587</sonar.apiVersion>
         <jdk.min.version>11</jdk.min.version>
         <dependency-check.version>13.0.0</dependency-check.version>
+        <pmd.version>7.29.0</pmd.version>
         <sonar.version>9.0</sonar.version>
         <sonar.sources>src/main/java</sonar.sources>
         <sonar.language>java</sonar.language>
@@ -155,11 +156,6 @@
             <version>2.12.2</version>
         </dependency>
 
-        <dependency>
-            <groupId>commons-lang</groupId>
-            <artifactId>commons-lang</artifactId>
-            <version>2.6</version>
-        </dependency>
     </dependencies>
     <build>
         <sourceDirectory>src/main/java</sourceDirectory>
@@ -385,7 +381,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-pmd-plugin</artifactId>
-                        <version>3.24.0</version>
+                        <version>3.28.0</version>
                         <configuration>
                             <rulesets>
                                 <ruleset>${project.basedir}/pmd-rules.xml</ruleset>
@@ -409,12 +405,12 @@
                             <dependency>
                                 <groupId>net.sourceforge.pmd</groupId>
                                 <artifactId>pmd-core</artifactId>
-                                <version>7.3.0</version>
+                                <version>${pmd.version}</version>
                             </dependency>
                             <dependency>
                                 <groupId>net.sourceforge.pmd</groupId>
                                 <artifactId>pmd-java</artifactId>
-                                <version>7.3.0</version>
+                                <version>${pmd.version}</version>
                             </dependency>
                         </dependencies>
                     </plugin>

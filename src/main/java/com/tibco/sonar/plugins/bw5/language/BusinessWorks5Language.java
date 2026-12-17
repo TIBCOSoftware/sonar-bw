@@ -42,7 +42,7 @@ public class BusinessWorks5Language extends AbstractLanguage {
     private String[] filterEmptyStrings(String[] stringArray) {
         List<String> nonEmptyStrings = new ArrayList<>();
         for (String string : stringArray) {
-            if (!string.trim().isBlank()) {
+            if (!string.isBlank()) {
                 nonEmptyStrings.add(string.trim());
             }
         }
