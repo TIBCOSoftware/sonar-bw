@@ -175,7 +175,9 @@ jobs:
     # Runs on every push and pull request: fails on dependencies with CVSS >= 7 that are not
     # documented in dependency-check-suppressions.xml (failBuildOnCVSS in pom.xml).
     needs: test
-    timeout-minutes: 30
+    # The first run downloads the full NVD database (~450k CVEs, ~40 min even with an API key);
+    # afterwards the cached database is only updated incrementally (a few minutes).
+    timeout-minutes: 60
     env:
       MAVEN_CLI_OPTS: "-s ci_settings.xml"
     steps:
