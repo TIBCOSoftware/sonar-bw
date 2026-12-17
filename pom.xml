@@ -46,11 +46,11 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <dependency-check.version>13.0.0</dependency-check.version>
+        <pmd.version>7.29.0</pmd.version>
         <project.versionSuffix>-SNAPSHOT</project.versionSuffix>
         <sonar.apiVersion>9.17.0.587</sonar.apiVersion>
         <jdk.min.version>11</jdk.min.version>
-        <dependency-check.version>13.0.0</dependency-check.version>
-        <pmd.version>7.29.0</pmd.version>
         <sonar.version>9.0</sonar.version>
         <sonar.sources>src/main/java</sonar.sources>
         <sonar.language>java</sonar.language>
