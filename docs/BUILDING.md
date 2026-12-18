@@ -1,6 +1,6 @@
 # Building
 
-All building of the application uses Apache Maven. You will also need at least Java JDK 11. Ensure they are installed before starting.
+All building of the application uses Apache Maven. You will also need Java JDK 21 or later to build (some build plugins, e.g. Checkstyle, require it); the plugin itself is compiled for Java 17, the Java version required by the supported SonarQube versions and scanners. Ensure they are installed before starting.
 
 1. Verify the installation:
 
