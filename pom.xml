@@ -51,7 +51,7 @@
         <project.versionSuffix>-SNAPSHOT</project.versionSuffix>
         <!-- Plugin API of the oldest supported SonarQube: Server 2025.4 LTA / Community Build 25.7.
              The plugin installs on any SonarQube whose plugin API is at least this version. -->
-        <sonar.apiVersion>13.0.0.3026</sonar.apiVersion>
+        <sonar.apiVersion>14.5.0.5698</sonar.apiVersion>
         <jdk.min.version>11</jdk.min.version>
         <sonar.sources>src/main/java</sonar.sources>
         <sonar.language>java</sonar.language>
