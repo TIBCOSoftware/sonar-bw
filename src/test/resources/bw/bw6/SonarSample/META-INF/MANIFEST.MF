@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: SonarSample
+Bundle-SymbolicName: SonarSample
+Bundle-Version: 1.0.0.qualifier
+TIBCO-BW-Version: 6.5.0 V63 2018-08-08
+TIBCO-BW-ApplicationModule: 
+Require-Capability: com.tibco.bw.palette; filter:="(name=bw.generalactivities)"
+

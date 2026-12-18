@@ -349,6 +349,9 @@ public class XmlHelper {
         try {
             DocumentBuilderFactory factory = XmlSecurity.newDocumentBuilderFactory(true);
             DocumentBuilder builder = factory.newDocumentBuilder();
+            // DefaultHandler rethrows fatal errors without Xerces' default printing of
+            // "[Fatal Error] ..." to stderr for every non-XML file probed here.
+            builder.setErrorHandler(new DefaultHandler());
             builder.parse(new InputSource(new StringReader(content)));
             return true;
         } catch (ParserConfigurationException | SAXException | IOException e) {
