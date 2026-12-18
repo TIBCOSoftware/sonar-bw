@@ -19,7 +19,6 @@ import org.xml.sax.helpers.DefaultHandler;
 
 
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.SAXParser;
 
 import java.io.IOException;
@@ -27,7 +26,6 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
-import javax.xml.stream.XMLInputFactory;
 
 /**
  * Parse XML files and add linenumbers in the document.
@@ -212,11 +210,9 @@ public final class SaxParser extends AbstractParser {
 
 	public Document parseDocument(InputStream input, boolean namespaceAware) {
 		try {
-                        DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();                        
-                        factory.setFeature(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-                        factory.setFeature(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
-			DocumentBuilder builder = factory.newDocumentBuilder();
-			Document document = builder.parse(input);
+			// Build an empty document and let the (hardened) SAX parser populate it, so line numbers are recorded.
+			DocumentBuilder builder = XmlSecurity.newDocumentBuilderFactory(namespaceAware).newDocumentBuilder();
+			Document document = builder.newDocument();
 			LocationRecordingHandler handler = new LocationRecordingHandler(document);
 			parse(input, handler, namespaceAware);
 			return document;

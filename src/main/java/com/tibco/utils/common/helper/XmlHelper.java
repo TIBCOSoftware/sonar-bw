@@ -5,6 +5,7 @@
 */
 package com.tibco.utils.common.helper;
 
+import com.tibco.utils.common.XmlSecurity;
 import com.tibco.utils.common.logger.Logger;
 import com.tibco.utils.common.logger.LoggerFactory;
 
@@ -22,14 +23,12 @@ import javax.xml.parsers.SAXParserFactory;
 
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
-import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpression;
 import javax.xml.xpath.XPathExpressionException;
-import javax.xml.xpath.XPathFactory;
 
 
 import org.w3c.dom.Document;
@@ -109,10 +108,9 @@ public class XmlHelper {
             	ClassLoader ocl = Thread.currentThread().getContextClassLoader();
         		try{
         			Thread.currentThread().setContextClassLoader(javax.xml.parsers.SAXParserFactory.class.getClassLoader());
-        			factory  = SAXParserFactory.newDefaultInstance();
-                                factory.setNamespaceAware(false);
+        			factory = XmlSecurity.newSAXParserFactory(false);
 	                parser = factory.newSAXParser();
-	                final DocumentBuilderFactory docBuilderFactory = DocumentBuilderFactory.newDefaultInstance();
+	                final DocumentBuilderFactory docBuilderFactory = XmlSecurity.newDocumentBuilderFactory(false);
 
 
 	                final DocumentBuilder docBuilder = docBuilderFactory.newDocumentBuilder();
@@ -222,7 +220,7 @@ public class XmlHelper {
             	ClassLoader ocl = Thread.currentThread().getContextClassLoader();
         		try{
         			Thread.currentThread().setContextClassLoader(javax.xml.xpath.XPathFactory.class.getClassLoader());
-                XPath xpath = XPathFactory.newInstance().newXPath();
+                XPath xpath = XmlSecurity.newXPath();
                 if (xpath != null) {
                     return xpath.compile(expression);
                 }
@@ -270,7 +268,7 @@ public class XmlHelper {
     public static Node evaluateXpathNode(Node rootNode,
             String xPathQuery) {
         try {
-            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPath xPath = XmlSecurity.newXPath();
             xPath.setNamespaceContext(new NamespaceContext() {
                 @Override
                 public String getNamespaceURI(String prefix) {
@@ -297,7 +295,7 @@ public class XmlHelper {
 
     public static NodeList evaluateXpathNodeSet(Node rootNode, String xPathQuery) {
         try {
-            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPath xPath = XmlSecurity.newXPath();
             xPath.setNamespaceContext(new NamespaceContext() {
                 @Override
                 public String getNamespaceURI(String prefix) {
@@ -337,7 +335,7 @@ public class XmlHelper {
     private static String nodeToString(Node node) {
         try {
             StringWriter writer = new StringWriter();
-            Transformer transformer = TransformerFactory.newInstance().newTransformer();
+            Transformer transformer = XmlSecurity.newTransformerFactory().newTransformer();
             transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
             transformer.transform(new DOMSource(node), new StreamResult(writer));
             return writer.toString();
@@ -349,9 +347,11 @@ public class XmlHelper {
 
     public static boolean isXML(String content) {
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
+            DocumentBuilderFactory factory = XmlSecurity.newDocumentBuilderFactory(true);
             DocumentBuilder builder = factory.newDocumentBuilder();
+            // DefaultHandler rethrows fatal errors without Xerces' default printing of
+            // "[Fatal Error] ..." to stderr for every non-XML file probed here.
+            builder.setErrorHandler(new DefaultHandler());
             builder.parse(new InputSource(new StringReader(content)));
             return true;
         } catch (ParserConfigurationException | SAXException | IOException e) {

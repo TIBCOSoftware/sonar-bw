@@ -31,6 +31,9 @@
         <!-- Assigning null to reset state (e.g. clearing the current DOM node
              when SAX parsing returns to the document root) is intentional -->
         <exclude name="NullAssignment"/>
+        <!-- Moved from the design category in recent PMD 7 releases; it was out of
+             the curated scope (design rules are opt-in, see below). -->
+        <exclude name="AvoidCatchingGenericException"/>
     </rule>
 
     <!-- ==================== BEST PRACTICES ==================== -->
@@ -61,6 +64,10 @@
         <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="UnitTestShouldIncludeAssert"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
+        <!-- Added after PMD 7.3. Style only, and ExhaustiveSwitchHasDefault conflicts
+             with the explicit switch defaults required elsewhere. -->
+        <exclude name="OnDemandImport"/>
+        <exclude name="ExhaustiveSwitchHasDefault"/>
     </rule>
 
     <!-- ==================== PERFORMANCE ==================== -->

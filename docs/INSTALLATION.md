@@ -2,7 +2,7 @@
 
 In this configuration, the plugin is installed within a SonarQube system and contributes to the facilities provided by SonarQube.
 
-The plugin is compatible with and tested on SonarQube versions 10.x
+The plugin requires a SonarQube version that is still supported by SonarSource: SonarQube Server 2025.4 LTA or later, or SonarQube Community Build 25.7 or later (plugin API 13.0 or above). Every change is tested end to end on Community Build 25.7 (the oldest supported plugin API) and on the latest Community Build.
 
 ## Set up SonarQube
 
@@ -14,7 +14,7 @@ If you don't have a SonarQube system, you can easily create one in Docker for lo
 version: "3"
 services:
   sonarqube:
-    image: sonarqube:10.4.1-community
+    image: sonarqube:26.12.0.136340-community
     hostname: sonarqube
     container_name: sonarqube
     depends_on:
@@ -32,7 +32,7 @@ services:
     networks:
       - sonarqube
   db:
-    image: postgres:13
+    image: postgres:17
     hostname: postgresql
     container_name: sonarqube-postgresql
     environment:

@@ -26,11 +26,14 @@ public class GvHelper {
 
 	public static int countGV(Document substvarDoc) {
 		int result = 0;
+		if (substvarDoc == null || substvarDoc.getDocumentElement() == null) {
+			return result;
+		}
 		Element globalVariables = XmlHelper.firstChildElement(substvarDoc.getDocumentElement(), SUBSTVAR_GV_LIST_NODE_NAME);
-		if (globalVariables.hasChildNodes()) {
+		if (globalVariables != null && globalVariables.hasChildNodes()) {
 			for (int i = 0; i < globalVariables.getChildNodes().getLength(); i++) {
 				Node node = globalVariables.getChildNodes().item(i);
-				if (SUBSTVAR_GV_NODE_NAME .equals(node.getLocalName())) {
+				if (node.getNodeType() == Node.ELEMENT_NODE && SUBSTVAR_GV_NODE_NAME.equals(node.getLocalName())) {
 					result++;
 				}
 			}

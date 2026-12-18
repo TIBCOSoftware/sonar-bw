@@ -37,11 +37,32 @@ This is likely to be the most common change the the plugin. Each rule is impleme
    <br/>
 7. Add a new JUnit test class to "`src/test/java/com/tibco/sonar/plugins/bw6/check/process`". Typically this is called "`<RuleName>CheckTest.java`". Add test conditions to this test class to fully test your new rule.
 
+### Security checks
+
+The plugin parses source code that may come from untrusted contributors (for example pull requests analysed in CI), so it is built with security checks that break the build:
+
+* **Find Security Bugs** (SpotBugs plugin), part of the SpotBugs analysis bound to `mvn verify` (run by the `build` job in CI). It adds the security detectors: XXE, injection (command, SQL, LDAP, XPath), path traversal, SSRF, unsafe deserialization, weak cryptography, etc. Run it alone with `mvn compile spotbugs:check`. Reviewed, non-exploitable findings are accepted in `spotbugs-exclude.xml`, matched as narrowly as possible and with a justification.
+* **XML parsers**: never call `DocumentBuilderFactory`, `SAXParserFactory`, `SchemaFactory`, `TransformerFactory`, `XMLInputFactory` or `XPathFactory` directly. Use the hardened factories in `com.tibco.utils.common.XmlSecurity` (DOCTYPE disallowed, no external entities, DTDs or schemas outside the project). `XmlParserFactoryGuardTest` fails the build otherwise, and `XmlSecurityTest` holds the XXE/SSRF regression tests.
+
 ### Testing
 
-Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance. The easiest approach is via Docker Compose:
+Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance.
 
-1. Download and unzip the [sonarqube scanner](https://docs.sonarsource.com/sonarqube/9.9/analyzing-source-code/scanners/sonarscanner)
+#### Automated integration test
+
+`make it` builds the plugin, bakes it into a SonarQube image (`docker/Dockerfile`) and runs `docker/integration-test.sh`, which:
+
+* checks the server starts and `/api/plugins/installed` lists `BWPlugin`, with the `bw5`/`bw6` languages, rules and a default quality profile with active rules;
+* scans the BW5 sample (`src/test/resources/bw/bw5/SonarSamples`) and the BW6 sample module (`src/test/resources/bw/bw6/SonarSample`) with the dockerised `sonar-scanner`, and checks each produces files and issues from the plugin's own rules (and, for BW5, the `processes` measure);
+* fails on `ERROR` lines in the scanner output, on plugin parse warnings (`Unable to analyse`, `Error parsing`…) and on plugin-related errors in the server `web.log`/`ce.log`.
+
+The CI runs it on every push and pull request against the oldest and newest supported SonarQube versions (`integration-test` job), and `deploy` depends on it. Use `SONARQUBE_IMAGE=sonarqube:<tag> make it` to try another version and `KEEP_RUNNING=1` to keep the server up afterwards.
+
+#### Manual testing
+
+The easiest approach is via Docker Compose:
+
+1. Download and unzip the [sonarqube scanner](https://docs.sonarsource.com/sonarqube-server/latest/analyzing-source-code/scanners/sonarscanner/)
    </br>
 
 2. Package the plugin code and generate a Docker image to test it locally by running the `make ` command:

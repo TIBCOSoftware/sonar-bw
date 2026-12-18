@@ -42,4 +42,20 @@
         <cve>CVE-2024-47554</cve>
     </suppress>
 
+    <!--
+      Libraries shaded inside the SonarQube-provided sonar-plugin-api jar (scope
+      "provided"). They are supplied by the SonarQube runtime and are not bundled
+      in this plugin's artifact:
+      - commons-beanutils 1.9.4 (CVE-2025-48734): not a dependency of this plugin
+        at all; only present inside sonar-plugin-api.
+      - commons-lang3 3.14.0 (CVE-2025-48924): this plugin bundles its own
+        commons-lang3 3.18.0 (pinned in dependencyManagement), which is patched.
+    -->
+    <suppress>
+        <notes>Shaded copies inside the provided sonar-plugin-api jar; not shipped by this plugin.</notes>
+        <filePath regex="true">.*sonar-plugin-api-[0-9.]+\.jar.*</filePath>
+        <cve>CVE-2025-48734</cve>
+        <cve>CVE-2025-48924</cve>
+    </suppress>
+
 </suppressions>
