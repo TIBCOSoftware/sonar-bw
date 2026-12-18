@@ -2,10 +2,14 @@
 #
 # End-to-end integration test for the SonarQube BusinessWorks plugin.
 #
-# It spins up the custom SonarQube image (with the plugin), scans a real BW5
-# sample project with the dockerised sonar-scanner, waits for the analysis to
-# finish and verifies through the Web API that the plugin actually produced
-# issues and measures.
+# It spins up the custom SonarQube image (with the plugin) and checks that:
+#   1. the server starts and reports the plugin as installed, with the bw5/bw6
+#      languages, rule repositories and quality profiles registered;
+#   2. a BW5 and a BW6 sample project are analysed end to end by the dockerised
+#      sonar-scanner, producing files, issues from the plugin's own rules and
+#      (BW5) the process measures;
+#   3. neither the scanner nor the server (web/ce logs) report errors or the
+#      plugin's parse failures.
 #
 # Usage:
 #   docker/integration-test.sh
@@ -30,12 +34,11 @@ SQ_PORT="${SQ_PORT:-9000}"
 
 NETWORK="bw-it-net"
 SQ_CONTAINER="bw-sonarqube-it"
-PROJECT_KEY="bw5-it-sample"
 
-# Project to scan. Defaults to the bundled BW5 sample; override with SAMPLE_SRC
-# to point at any BW project (e.g. to reproduce a customer issue locally).
-SAMPLE_SRC="${SAMPLE_SRC:-src/test/resources/bw/bw5/SonarSamples}"
-WORKSPACE="target/it-workspace"
+# Sample projects to scan.
+BW5_SRC="${BW5_SRC:-src/test/resources/bw/bw5/SonarSamples}"
+BW6_SRC="${BW6_SRC:-src/test/resources/bw/bw6/SonarSample}"
+WORKSPACE_ROOT="target/it-workspace"
 
 HOST_URL="http://localhost:${SQ_PORT}"          # reached from this host
 NET_URL="http://${SQ_CONTAINER}:9000"           # reached from the scanner container
@@ -78,10 +81,9 @@ if ! docker image inspect "$SQ_IMAGE" >/dev/null 2>&1; then
   exit 1
 fi
 
-if [[ ! -d "$SAMPLE_SRC" ]]; then
-  err "Sample project not found at '$SAMPLE_SRC'."
-  exit 1
-fi
+for d in "$BW5_SRC" "$BW6_SRC"; do
+  [[ -d "$d" ]] || { err "Sample project not found at '$d'."; exit 1; }
+done
 
 # Elasticsearch inside SonarQube needs a high mmap count; warn if it's too low.
 MMAP="$(cat /proc/sys/vm/max_map_count 2>/dev/null || echo 0)"
@@ -140,95 +142,163 @@ fi
 ok "Token generated."
 
 # --------------------------------------------------------------------------- #
-# Assemble the scanner workspace
+# Helpers
 # --------------------------------------------------------------------------- #
-log "Assembling scanner workspace at '$WORKSPACE'..."
-rm -rf "$WORKSPACE"
-mkdir -p "$WORKSPACE"
-cp -R "${SAMPLE_SRC}/." "$WORKSPACE/"
-cp docker/it/sonar-project.properties "$WORKSPACE/"
+FAIL=0
+fail() { err "$*"; FAIL=1; }
+api()  { curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" "${HOST_URL}$1"; }
+
+# Plugin-originated problems that only show up as log lines (the analysis still
+# "succeeds"), e.g. a parser that silently fails on every file.
+PLUGIN_LOG_PATTERNS='Unable to analyse|could(n.t| not) be parsed|Unable to parse|Error parsing|Not able to handle|Error reading|Exception'
+
+# check_server_logs <phase>: fail on ERROR lines in SonarQube's own logs that
+# involve the plugin, and on plugin log lines matching the patterns above.
+# Unrelated server errors (e.g. no internet for the update center) are shown
+# but do not fail the test.
+check_server_logs() {
+  local phase="$1" f out errors
+  for f in web.log ce.log; do
+    out="$(docker exec "$SQ_CONTAINER" sh -c "cat /opt/sonarqube/logs/$f 2>/dev/null" || true)"
+    errors="$(grep -E ' ERROR ' <<<"$out" || true)"
+    if grep -iqE 'tibco|BWPlugin|bw5|bw6' <<<"$errors"; then
+      fail "Plugin-related ERROR lines in SonarQube $f ($phase):"
+      grep -iE 'tibco|BWPlugin|bw5|bw6' <<<"$errors" | head -20 >&2
+    elif [[ -n "$errors" ]]; then
+      log "NOTE: unrelated ERROR lines in SonarQube $f ($phase):"
+      head -5 <<<"$errors"
+    fi
+    if grep -iE 'tibco|BWPlugin' <<<"$out" | grep -qE "$PLUGIN_LOG_PATTERNS"; then
+      fail "Plugin problems in SonarQube $f ($phase):"
+      grep -iE 'tibco|BWPlugin' <<<"$out" | grep -E "$PLUGIN_LOG_PATTERNS" | head -20 >&2
+    fi
+  done
+}
 
 # --------------------------------------------------------------------------- #
-# Run the scanner
+# 1. Plugin is installed and registered its languages, rules and profiles
 # --------------------------------------------------------------------------- #
-log "Running sonar-scanner ('$SCANNER_IMAGE')..."
-SCANNER_LOG="${WORKSPACE}/scanner.log"
-docker run --rm --network "$NETWORK" \
-  -e SONAR_HOST_URL="$NET_URL" \
-  -e SONAR_TOKEN="$TOKEN" \
-  -v "${REPO_ROOT}/${WORKSPACE}:/usr/src" \
-  "$SCANNER_IMAGE" 2>&1 | tee "$SCANNER_LOG"
-ok "Scanner finished submitting the analysis."
-
-# --------------------------------------------------------------------------- #
-# Wait for the Compute Engine task to complete
-# --------------------------------------------------------------------------- #
-# The dockerised scanner runs with its working dir under /tmp (not the mounted
-# volume), so report-task.txt is not visible on the host; take the CE task id
-# from the scanner output instead, falling back to report-task.txt if present.
-CE_TASK_ID="$(grep -oE 'api/ce/task\?id=[A-Za-z0-9_-]+' "$SCANNER_LOG" | head -1 | sed 's/.*id=//')"
-if [[ -z "$CE_TASK_ID" && -f "${WORKSPACE}/.scannerwork/report-task.txt" ]]; then
-  CE_TASK_ID="$(grep -E '^ceTaskId=' "${WORKSPACE}/.scannerwork/report-task.txt" | cut -d= -f2-)"
+log "Checking the plugin is installed..."
+PLUGIN="$(api /api/plugins/installed | jq -c '.plugins[] | select(.key|ascii_downcase=="bwplugin") | {key,name,version}' || true)"
+if [[ -z "$PLUGIN" ]]; then
+  fail "Plugin 'BWPlugin' not reported by /api/plugins/installed."
+  api /api/plugins/installed | jq -r '.plugins[] | "    \(.key) \(.version)"' >&2 || true
+else
+  ok "Plugin installed: $PLUGIN"
 fi
-[[ -n "$CE_TASK_ID" ]] || { err "Could not determine the CE task id from the scanner output."; exit 1; }
-log "Waiting for analysis task ${CE_TASK_ID} (timeout ${CE_TIMEOUT}s)..."
-deadline=$(( SECONDS + CE_TIMEOUT ))
-ce_status=""
-while (( SECONDS < deadline )); do
-  ce_status="$(curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" \
-    "${HOST_URL}/api/ce/task?id=${CE_TASK_ID}" | jq -r '.task.status' 2>/dev/null || true)"
-  case "$ce_status" in
-    SUCCESS) break ;;
-    FAILED|CANCELED) err "Analysis task ended with status: $ce_status"; exit 1 ;;
-  esac
-  sleep 3
+
+for lang in bw5 bw6; do
+  if api /api/languages/list | jq -e --arg l "$lang" '.languages[] | select(.key==$l)' >/dev/null; then
+    ok "Language '$lang' registered."
+  else
+    fail "Language '$lang' not registered."
+  fi
+  rules="$(api "/api/rules/search?languages=${lang}&ps=1" | jq -r '.total' || echo 0)"
+  if [[ "${rules:-0}" -ge 1 ]]; then ok "Language '$lang': ${rules} rules."; else fail "Language '$lang' has no rules."; fi
+  active="$(api "/api/qualityprofiles/search?language=${lang}" | jq -r '[.profiles[] | select(.isDefault) | .activeRuleCount] | max // 0' || echo 0)"
+  if [[ "${active:-0}" -ge 1 ]]; then ok "Language '$lang': default quality profile with ${active} active rules."; else fail "Language '$lang' has no default quality profile with active rules."; fi
 done
-[[ "$ce_status" == "SUCCESS" ]] || { err "Analysis did not finish in time (status: ${ce_status:-none})."; exit 1; }
-ok "Analysis task completed (SUCCESS)."
+check_server_logs "startup"
 
 # --------------------------------------------------------------------------- #
-# Verify results
+# 2. Analyse the sample projects
 # --------------------------------------------------------------------------- #
-log "Verifying the plugin produced findings..."
+# scan_project <key> <name> <source dir> <language> [extra scanner args...]
+# Copies the sample into its own workspace, runs the scanner, waits for the
+# Compute Engine task and checks the results. Sets SCAN_ISSUES for the summary.
+scan_project() {
+  local key="$1" name="$2" src="$3" lang="$4"; shift 4
+  local ws="${WORKSPACE_ROOT}/${key}" scanner_log
+  log "=== ${name} (${key}) ==="
+  rm -rf "$ws"; mkdir -p "$ws"
+  cp -R "${src}/." "$ws/"
+  cat > "${ws}/sonar-project.properties" <<PROPS
+sonar.projectKey=${key}
+sonar.projectName=${name}
+sonar.projectVersion=1.0
+sonar.sources=.
+sonar.sourceEncoding=UTF-8
+sonar.exclusions=**/.scannerwork/**,sonar-project.properties,scanner.log,README.md
+PROPS
+  scanner_log="${ws}/scanner.log"
 
-ISSUES="$(curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" \
-  "${HOST_URL}/api/issues/search?componentKeys=${PROJECT_KEY}&resolved=false&ps=1" \
-  | jq -r '.total' 2>/dev/null || echo 0)"
+  log "Running sonar-scanner ('$SCANNER_IMAGE')..."
+  if ! docker run --rm --network "$NETWORK" \
+      -e SONAR_HOST_URL="$NET_URL" \
+      -e SONAR_TOKEN="$TOKEN" \
+      -v "${REPO_ROOT}/${ws}:/usr/src" \
+      "$SCANNER_IMAGE" "$@" 2>&1 | tee "$scanner_log"; then
+    fail "Scanner failed for ${key}."
+    return
+  fi
 
-MEASURES_JSON="$(curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" \
-  "${HOST_URL}/api/measures/component?component=${PROJECT_KEY}&metricKeys=files,ncloc,violations" \
-  || echo '{}')"
-FILES="$(echo "$MEASURES_JSON" | jq -r '.component.measures[]? | select(.metric=="files") | .value' 2>/dev/null || echo "")"
-FILES="${FILES:-0}"
+  # The dockerised scanner works under /tmp, so report-task.txt is not on the
+  # host; take the CE task id from the scanner output.
+  local task status=""
+  task="$(grep -oE 'api/ce/task\?id=[A-Za-z0-9_-]+' "$scanner_log" | head -1 | sed 's/.*id=//')"
+  [[ -n "$task" ]] || { fail "No CE task id in the scanner output for ${key}."; return; }
+  log "Waiting for analysis task ${task} (timeout ${CE_TIMEOUT}s)..."
+  local deadline=$(( SECONDS + CE_TIMEOUT ))
+  while (( SECONDS < deadline )); do
+    status="$(api "/api/ce/task?id=${task}" | jq -r '.task.status' 2>/dev/null || true)"
+    case "$status" in SUCCESS|FAILED|CANCELED) break ;; esac
+    sleep 3
+  done
+  [[ "$status" == "SUCCESS" ]] || { fail "Analysis task for ${key} ended with status '${status:-timeout}'."; return; }
+  ok "Analysis task completed (SUCCESS)."
 
-# Issue #24: the BW5 metric sensor must save its measures without the
-# "Measure value should be of type Integer" error, so they show on the report.
-BW_MEASURES_JSON="$(curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" \
-  "${HOST_URL}/api/measures/component?component=${PROJECT_KEY}&metricKeys=processes,groups,activities,transitions" \
-  || echo '{}')"
-PROCESSES="$(echo "$BW_MEASURES_JSON" | jq -r '.component.measures[]? | select(.metric=="processes") | .value' 2>/dev/null || echo "")"
-PROCESSES="${PROCESSES:-0}"
+  # Scanner-side problems: ERROR lines, and plugin warnings about files it could
+  # not parse (these do not fail the analysis on their own).
+  local errors
+  errors="$(grep -E '(^|[0-9] )ERROR[: ]' "$scanner_log" || true)"
+  [[ -z "$errors" ]] || { fail "ERROR lines in the scanner output for ${key}:"; head -20 <<<"$errors" >&2; }
+  errors="$(grep -E '(^|[0-9] )WARN[: ]' "$scanner_log" | grep -E "$PLUGIN_LOG_PATTERNS" || true)"
+  [[ -z "$errors" ]] || { fail "Plugin parse warnings in the scanner output for ${key}:"; head -20 <<<"$errors" >&2; }
+  grep -q "Sensor ProcessRuleSensor\|Sensor .*BusinessWorks\|Sensor .*bw" "$scanner_log" \
+    || log "NOTE: no plugin sensor line found in the scanner output (log format may differ)."
 
-log "BW5 measures:"
-echo "$BW_MEASURES_JSON" | jq -r '.component.measures[]? | "    \(.metric): \(.value)"' 2>/dev/null || true
+  # Results.
+  local files issues rules foreign
+  files="$(api "/api/measures/component?component=${key}&metricKeys=files" \
+    | jq -r '.component.measures[]? | select(.metric=="files") | .value' || true)"
+  files="${files:-0}"
+  issues="$(api "/api/issues/search?componentKeys=${key}&resolved=false&ps=1&facets=rules")"
+  SCAN_ISSUES="$(jq -r '.total' <<<"$issues")"
+  rules="$(jq -r '[.facets[] | select(.property=="rules") | .values[].val]' <<<"$issues")"
+  foreign="$(jq -r --arg l "$lang" '[.[] | select(startswith($l + ":") | not)] | join(", ")' <<<"$rules")"
 
-log "Top rules triggered:"
-curl -fsS -u "${ADMIN_USER}:${ADMIN_PASS}" \
-  "${HOST_URL}/api/issues/search?componentKeys=${PROJECT_KEY}&resolved=false&facets=rules&ps=1" \
-  | jq -r '.facets[]? | select(.property=="rules") | .values[] | "    \(.val): \(.count)"' 2>/dev/null || true
+  log "Rules triggered:"
+  jq -r '.facets[] | select(.property=="rules") | .values[] | "    \(.val): \(.count)"' <<<"$issues"
+  log "Measures:"
+  api "/api/measures/component?component=${key}&metricKeys=files,ncloc,violations,processes,groups,activities,transitions" \
+    | jq -r '.component.measures[]? | "    \(.metric): \(.value)"' || true
+
+  [[ "$files" -ge 1 ]]         || fail "${key}: expected at least 1 analysed ${lang} file, got ${files}."
+  [[ "$SCAN_ISSUES" -ge 1 ]]   || fail "${key}: expected the plugin to raise at least 1 issue, got ${SCAN_ISSUES}."
+  [[ -z "$foreign" ]]          || fail "${key}: issues from rules outside the '${lang}' repository: ${foreign}."
+  log "${key}: files=${files} issues=${SCAN_ISSUES} rules=$(jq length <<<"$rules")"
+}
+
+scan_project "bw5-it-sample" "BW5 Integration Test Sample" "$BW5_SRC" bw5 -Dsonar.bw5.file.suffixes=.process
+BW5_ISSUES="$SCAN_ISSUES"
+# Issue #24: the BW5 metric sensor must save its measures, so they show on the report.
+PROCESSES="$(api "/api/measures/component?component=bw5-it-sample&metricKeys=processes" \
+  | jq -r '.component.measures[]? | select(.metric=="processes") | .value' || true)"
+[[ "${PROCESSES:-0}" -ge 1 ]] || fail "bw5-it-sample: expected 'processes' measure >= 1 (issue #24), got ${PROCESSES:-0}."
+
+scan_project "bw6-it-sample" "BW6 Integration Test Sample" "$BW6_SRC" bw6
+BW6_ISSUES="$SCAN_ISSUES"
+
+# --------------------------------------------------------------------------- #
+# 3. Server logs after the analyses
+# --------------------------------------------------------------------------- #
+check_server_logs "after analysis"
 
 echo
-log "Summary:  files=${FILES}  issues=${ISSUES}  processes=${PROCESSES}"
-
-FAIL=0
-if [[ "${FILES}" -lt 1 ]]; then err "Expected at least 1 analysed file, got ${FILES}."; FAIL=1; fi
-if [[ "${ISSUES}" -lt 1 ]]; then err "Expected the plugin to raise at least 1 issue, got ${ISSUES}."; FAIL=1; fi
-if [[ "${PROCESSES}" -lt 1 ]]; then err "Expected BW5 'processes' measure >= 1 (issue #24), got ${PROCESSES}."; FAIL=1; fi
-
+log "Summary: plugin=${PLUGIN:-missing}  bw5 issues=${BW5_ISSUES:-0} processes=${PROCESSES:-0}  bw6 issues=${BW6_ISSUES:-0}"
 if [[ "$FAIL" -ne 0 ]]; then
   err "Integration test FAILED."
   exit 1
 fi
-
-ok "Integration test PASSED — plugin analysed the BW5 project, produced ${ISSUES} issue(s) and ${PROCESSES} process measure(s)."
-log "Dashboard: ${HOST_URL}/dashboard?id=${PROJECT_KEY}"
+ok "Integration test PASSED."
+log "Dashboards: ${HOST_URL}/dashboard?id=bw5-it-sample  ${HOST_URL}/dashboard?id=bw6-it-sample"

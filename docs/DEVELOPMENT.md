@@ -46,7 +46,21 @@ The plugin parses source code that may come from untrusted contributors (for exa
 
 ### Testing
 
-Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance. The easiest approach is via Docker Compose:
+Testing should be done initially by running the JUnit tests. However the plugin should also be tested in a SonarQube server instance.
+
+#### Automated integration test
+
+`make it` builds the plugin, bakes it into a SonarQube image (`docker/Dockerfile`) and runs `docker/integration-test.sh`, which:
+
+* checks the server starts and `/api/plugins/installed` lists `BWPlugin`, with the `bw5`/`bw6` languages, rules and a default quality profile with active rules;
+* scans the BW5 sample (`src/test/resources/bw/bw5/SonarSamples`) and the BW6 sample module (`src/test/resources/bw/bw6/SonarSample`) with the dockerised `sonar-scanner`, and checks each produces files and issues from the plugin's own rules (and, for BW5, the `processes` measure);
+* fails on `ERROR` lines in the scanner output, on plugin parse warnings (`Unable to analyse`, `Error parsing`…) and on plugin-related errors in the server `web.log`/`ce.log`.
+
+The CI runs it on every push and pull request against the oldest and newest supported SonarQube versions (`integration-test` job), and `deploy` depends on it. Use `SONARQUBE_IMAGE=sonarqube:<tag> make it` to try another version and `KEEP_RUNNING=1` to keep the server up afterwards.
+
+#### Manual testing
+
+The easiest approach is via Docker Compose:
 
 1. Download and unzip the [sonarqube scanner](https://docs.sonarsource.com/sonarqube-server/latest/analyzing-source-code/scanners/sonarscanner/)
    </br>

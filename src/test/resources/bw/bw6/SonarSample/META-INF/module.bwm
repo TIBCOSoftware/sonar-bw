@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal BW6 module descriptor for the SonarQube plugin integration test. -->
+<sca:composite xmlns:sca="http://docs.oasis-open.org/ns/opencsa/sca/200912"
+    xmlns:BW="http://xsd.tns.tibco.com/amf/models/sca/implementationtype/BW"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    name="SonarSample" targetNamespace="http://tns.tibco.com/bw/composite/SonarSample">
+  <sca:property name="BW.APPNAME" type="xs:string" scalaxs:mustSupply="false" xmlns:scalaxs="http://xsd.tns.tibco.com/amf/models/sca/extensions"/>
+  <sca:property name="HttpPort" type="xs:int" scalaxs:mustSupply="false" xmlns:scalaxs="http://xsd.tns.tibco.com/amf/models/sca/extensions">
+    <sca:value>8080</sca:value>
+  </sca:property>
+  <sca:component name="ComponentSISEG201">
+    <BW:implementation.bw processName="com.tibco.bw.service.SISEG201.SISEG201"/>
+  </sca:component>
+</sca:composite>
