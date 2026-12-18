@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 * Build: the plugin is now compiled for Java 17 (was 11), the minimum Java of the supported SonarQube versions and scanners. Building requires JDK 21 or later. CI uses Temurin 21.
 * Build: dependency updates. Bundled: gson 2.15.0, commons-io 2.22.0, swagger-parser 2.1.49, sonar-xml-parsing 2.30 (last release for Java 17). Tooling: mockito 5.25, checkstyle 14.5, PMD 7.30, JaCoCo 0.8.16, dependency-check 13.1, sonar-packaging 2.1.1, Maven plugins. GitHub Actions on their latest major versions.
 * Build: Maven Enforcer fails the build if a bundled dependency needs a Java version newer than 17.
+* Build: removed the `native2ascii-maven-plugin` (no input files; Java 9+ reads UTF-8 resource bundles natively).
+* CI: a push to `main` that is not a new release no longer fails the deploy because the version is already in GitHub Packages (409 Conflict).
 * Build: Dependabot targets `develop` and ignores `sonar-plugin-api` (it sets the minimum SonarQube version) and `sonar-xml-parsing` 2.31+ (Java 21).
 
 2.0.2

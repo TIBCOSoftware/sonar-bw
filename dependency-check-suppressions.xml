@@ -31,18 +31,6 @@
     </suppress>
 
     <!--
-      commons-io 2.11.0 is shaded inside the SonarQube-provided sonar-plugin-api
-      jar (scope "provided"). It is supplied by the SonarQube runtime and is not
-      bundled in this plugin's artifact. This project's own direct commons-io
-      dependency is already 2.15.1, which is past the fixed 2.14.0.
-    -->
-    <suppress>
-        <notes>commons-io 2.11.0 is an upstream shaded copy inside the provided sonar-plugin-api; not shipped by this plugin.</notes>
-        <packageUrl regex="true">^pkg:maven/commons-io/commons-io@.*$</packageUrl>
-        <cve>CVE-2024-47554</cve>
-    </suppress>
-
-    <!--
       Libraries shaded inside the SonarQube-provided sonar-plugin-api jar (scope
       "provided"). They are supplied by the SonarQube runtime and are not bundled
       in this plugin's artifact:

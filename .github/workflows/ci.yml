@@ -159,10 +159,20 @@ jobs:
             mvn $MAVEN_CLI_OPTS versions:set -DgenerateBackupPoms=false -DnewVersion=${{ steps.project.outputs.version }}-SNAPSHOT
           fi
 
-      - name: Deploy with maven with Maven
+      # GitHub Packages does not allow overwriting a release version: a push to main that is not
+      # a new release (e.g. a CI or docs change) gets 409 Conflict for the version already
+      # published. That is reported as a warning; any other deploy error still fails the job.
+      - name: Deploy with Maven
         run: |
           if [[ "${GITHUB_REF_NAME}" == "main" ]] || [[ "${GITHUB_REF_NAME}" =~ "release/" ]]; then
-            mvn $MAVEN_CLI_OPTS deploy
+            set +e
+            mvn $MAVEN_CLI_OPTS -B deploy | tee deploy.log
+            rc=${PIPESTATUS[0]}
+            if [ $rc -ne 0 ] && grep -qE "status code: 409|409 Conflict" deploy.log; then
+              echo "::warning::Version ${{ steps.project.outputs.version }} is already published in GitHub Packages, deploy skipped"
+              exit 0
+            fi
+            exit $rc
           fi
         env:
           MAVEN_OPTS: ${{ secrets.MAVEN_OPTS }}
