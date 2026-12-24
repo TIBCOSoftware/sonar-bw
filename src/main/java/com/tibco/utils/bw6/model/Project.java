@@ -11,6 +11,10 @@ import com.tibco.utils.common.logger.LoggerFactory;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
@@ -342,12 +346,22 @@ public class Project {
     
     public void parseKeystores() {
         LOG.debug("parseKeystores - START");
+        Path root = resolveRoot();
+        if (root == null) {
+            LOG.debug("parseKeystores - END (no project root)");
+            return;
+        }
         Collection<File> files = FileUtils.listFiles(file,
                 new String[]{"jks","jckes"}, true);
         if (files != null) {
             LOG.debug("Reading files for keystore analyzing");
             for(File f: files){
-                try (FileInputStream fis = new FileInputStream(f)) {
+                Path keystorePath = resolveInsideRoot(root, f);
+                if (keystorePath == null) {
+                    LOG.warn("Skipping keystore outside the project or reached through a symbolic link: " + f.getPath());
+                    continue;
+                }
+                try (InputStream fis = Files.newInputStream(keystorePath, LinkOption.NOFOLLOW_LINKS)) {
                     KeyStore kstore = KeyStore.getInstance(KeyStore.getDefaultType());
                     LOG.debug("Loading Keystore to be able to analyze it");
                     kstore.load(fis, null);
@@ -357,10 +371,41 @@ public class Project {
                    LOG.warn(" ",ex);
                 }
             }
-                
+
             }
         LOG.debug("parseKeystores - END");
 
+    }
+
+    private Path resolveRoot() {
+        if (file == null) {
+            return null;
+        }
+        try {
+            return file.toPath().toRealPath();
+        } catch (IOException | SecurityException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Returns the real path of {@code candidate} only when it is a regular file that is not a
+     * symbolic link and whose real location stays inside {@code root}; otherwise {@code null}.
+     * Keystores reached through a symlinked file or directory are rejected, so a committed link
+     * cannot make the analysis read keystores from elsewhere on the scanner host.
+     */
+    static Path resolveInsideRoot(Path root, File candidate) {
+        try {
+            Path path = candidate.toPath();
+            if (Files.isSymbolicLink(path)
+                    || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                return null;
+            }
+            Path real = path.toRealPath();
+            return real.startsWith(root) ? real : null;
+        } catch (IOException | SecurityException e) {
+            return null;
+        }
     }
 
     public void parseBindings() {
